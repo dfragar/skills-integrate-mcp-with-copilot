@@ -3,6 +3,38 @@ document.addEventListener("DOMContentLoaded", () => {
   const activitySelect = document.getElementById("activity");
   const signupForm = document.getElementById("signup-form");
   const messageDiv = document.getElementById("message");
+  const loginBtn = document.getElementById("login-btn");
+  const loginModal = document.getElementById("login-modal");
+  const loginForm = document.getElementById("login-form");
+  const loginMessage = document.getElementById("login-message");
+  const closeBtn = document.querySelector(".close");
+
+  let isLoggedIn = false;
+
+  // Function to check auth status
+  async function checkAuthStatus() {
+    try {
+      const response = await fetch("/auth/status");
+      const status = await response.json();
+      isLoggedIn = status.logged_in;
+      updateUI();
+    } catch (error) {
+      console.error("Error checking auth status:", error);
+    }
+  }
+
+  // Function to update UI based on login status
+  function updateUI() {
+    if (isLoggedIn) {
+      loginBtn.textContent = "Logout";
+      signupForm.style.display = "block";
+      document.querySelectorAll(".delete-btn").forEach(btn => btn.style.display = "inline");
+    } else {
+      loginBtn.textContent = "Login";
+      signupForm.style.display = "none";
+      document.querySelectorAll(".delete-btn").forEach(btn => btn.style.display = "none");
+    }
+  }
 
   // Function to fetch activities from API
   async function fetchActivities() {
@@ -30,7 +62,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 ${details.participants
                   .map(
                     (email) =>
-                      `<li><span class="participant-email">${email}</span><button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button></li>`
+                      `<li><span class="participant-email">${email}</span><button class="delete-btn" data-activity="${name}" data-email="${email}" style="display: ${isLoggedIn ? 'inline' : 'none'}">❌</button></li>`
                   )
                   .join("")}
               </ul>
@@ -155,6 +187,73 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  // Handle login button click
+  loginBtn.addEventListener("click", () => {
+    if (isLoggedIn) {
+      // Logout
+      fetch("/logout", { method: "POST" }).then(() => {
+        isLoggedIn = false;
+        updateUI();
+        fetchActivities();
+      });
+    } else {
+      // Show login modal
+      loginModal.classList.remove("hidden");
+    }
+  });
+
+  // Handle login form submission
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const username = document.getElementById("username").value;
+    const password = document.getElementById("password").value;
+
+    try {
+      const response = await fetch("/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ username, password })
+      });
+      const result = await response.json();
+
+      if (response.ok) {
+        loginMessage.textContent = result.message;
+        loginMessage.className = "success";
+        isLoggedIn = true;
+        updateUI();
+        loginModal.classList.add("hidden");
+        loginForm.reset();
+        fetchActivities();
+      } else {
+        loginMessage.textContent = result.detail || "Login failed";
+        loginMessage.className = "error";
+      }
+      loginMessage.classList.remove("hidden");
+    } catch (error) {
+      loginMessage.textContent = "Login failed. Please try again.";
+      loginMessage.className = "error";
+      loginMessage.classList.remove("hidden");
+      console.error("Error logging in:", error);
+    }
+  });
+
+  // Handle modal close
+  closeBtn.addEventListener("click", () => {
+    loginModal.classList.add("hidden");
+    loginForm.reset();
+    loginMessage.classList.add("hidden");
+  });
+
+  // Close modal when clicking outside
+  window.addEventListener("click", (event) => {
+    if (event.target === loginModal) {
+      loginModal.classList.add("hidden");
+      loginForm.reset();
+      loginMessage.classList.add("hidden");
+    }
+  });
+
   // Initialize app
+  checkAuthStatus();
   fetchActivities();
 });
